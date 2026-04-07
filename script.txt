@@ -1,0 +1,132 @@
+(async function scrapeTikTokCommentsTeleport() {
+    console.log('🚀 TIKTOK SCRAPER v2.0 - TELEPORT MODE ⚡');
+    console.log('💡 Konsep: Langsung lompat ke bawah, paksa load semua komentar');
+
+    // ===========================
+    // 1. BUKA PANEL KOMENTAR
+    // ===========================
+    const commentIcon = document.querySelector('[data-e2e="comment-icon"]');
+    if (commentIcon) {
+        console.log('👆 Membuka panel komentar...');
+        commentIcon.click();
+        await new Promise(r => setTimeout(r, 1500));
+    }
+
+    // ===========================
+    // 2. CARI CONTAINER (Sama seperti sebelumnya)
+    // ===========================
+    let container = document.querySelector('[data-e2e="comment-list"]');
+    
+    if (!container) {
+        const firstComment = document.querySelector('[data-e2e="comment-level-1"]');
+        if (firstComment) {
+            let el = firstComment.parentElement;
+            for (let i = 0; i < 10 && el && el !== document.body; i++) {
+                if (el.scrollHeight > el.clientHeight) {
+                    container = el;
+                    break;
+                }
+                el = el.parentElement;
+            }
+        }
+    }
+
+    if (!container) {
+        console.error('❌ Container tidak ditemukan!');
+        return;
+    }
+    console.log('✅ Container ditemukan');
+
+    // ===========================
+    // 3. SETUP COLLECTOR (Anti-Duplikat)
+    // ===========================
+    const seenComments = new Set();
+    const allComments = [];
+    
+    function getCommentKey(el) {
+        // Fingerprint sederhana: 150 char pertama
+        return el.textContent.trim().slice(0, 150);
+    }
+    
+    function collectComments() {
+        const comments = document.querySelectorAll('[data-e2e="comment-level-1"]');
+        let newCount = 0;
+        for (const el of comments) {
+            const key = getCommentKey(el);
+            if (!seenComments.has(key)) {
+                seenComments.add(key);
+                allComments.push(el.textContent.trim());
+                newCount++;
+            }
+        }
+        return { total: comments.length, new: newCount };
+    }
+
+    // ===========================
+    // 4. TELEPORT SCROLL LOOP ⚡
+    // ===========================
+    console.log('🌀 MEMULAI TELEPORT SCROLL...');
+    
+    let lastTotal = 0;
+    let noProgressCount = 0;
+    const maxNoProgress = 4; // Stop jika 4x teleport tidak ada tambahan
+    
+    while (noProgressCount < maxNoProgress) {
+        // 🔥 TELEPORT: Langsung lompat ke paling bawah
+        const targetScroll = container.scrollHeight;
+        container.scrollTop = targetScroll;
+        
+        console.log(`⚡ Teleport ke ${targetScroll}px | Komentar saat ini: ${seenComments.size}`);
+        
+        // Tunggu TikTok fetch data dari server (butuh waktu lebih lama dari render DOM)
+        await new Promise(r => setTimeout(r, 1500));
+        
+        const { total, new: newCount } = collectComments();
+        
+        console.log(`📊 Total: ${total} | +${newCount} baru`);
+        
+        // Evaluasi progres
+        if (newCount === 0) {
+            noProgressCount++;
+            console.log(`⏳ Menunggu (${noProgressCount}/${maxNoProgress})...`);
+            
+            // Kadang API lambat, coba tunggu sedikit lebih lama di percobaan ke-2
+            if (noProgressCount === 2) {
+                console.log('🐌 Koneksi mungkin lambat, menunggu ekstra...');
+                await new Promise(r => setTimeout(r, 2000));
+            }
+        } else {
+            noProgressCount = 0; // Reset jika ada progres
+        }
+        
+        lastTotal = total;
+    }
+    
+    console.log('✅ TELEPORT SELESAI');
+    console.log(`📦 Total komentar unik: ${allComments.length}`);
+
+    // ===========================
+    // 5. SIMPAN FILE
+    // ===========================
+    if (allComments.length === 0) {
+        console.warn('⚠️ Tidak ada komentar untuk disimpan');
+        return;
+    }
+    
+    const result = allComments
+        .map((text, i) => `${i + 1}. ${text}`)
+        .join('\n');
+    
+    const blob = new Blob([result], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tiktok-teleport-${Date.now()}-${allComments.length}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    
+    console.log(`💾 FILE DISIMPAN: ${a.download}`);
+    console.log('🎉 Selesai! Silakan cek folder Downloads.');
+})();
